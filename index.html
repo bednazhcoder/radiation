@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>☢ Strahlungs-Dashboard Österreich</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body{font-family:Arial;margin:0;background:#f2f4f8}
+    header{background:linear-gradient(90deg,#1e3a8a,#0f172a);color:white;padding:50px;text-align:center}
+    .container{max-width:1200px;margin:auto;padding:20px}
+    .card{background:white;padding:20px;margin-bottom:20px;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,0.08)}
+    input{padding:8px;margin:5px}
+    button{color:white;background:#1e3a8a;padding:6px 12px;margin-left:5px;border:none;border-radius:6px;cursor:pointer}
+    .delete-btn{background:red;color:white}
+    .edit-btn{background:orange;color:white}
+    #map{height:400px;border-radius:12px}
+    canvas{margin-top:20px}
+
+    /* ── Tabelle ── */
+    .table-wrapper{overflow-x:auto;margin-top:12px}
+    table{width:100%;border-collapse:collapse;font-size:14px}
+    thead tr{background:#1e3a8a;color:white}
+    thead th{padding:10px 14px;text-align:left;cursor:pointer;user-select:none;white-space:nowrap}
+    thead th:hover{background:#2a4fa8}
+    thead th .sort-icon{margin-left:6px;opacity:0.6;font-size:11px}
+    thead th.active .sort-icon{opacity:1}
+    tbody tr{border-bottom:1px solid #e5e7eb;transition:background 0.15s}
+    tbody tr:hover{background:#f0f4ff}
+    tbody td{padding:9px 14px;vertical-align:middle}
+    .badge{display:inline-block;padding:2px 10px;border-radius:20px;font-size:12px;font-weight:bold}
+    .badge-green {background:#dcfce7;color:#166534}
+    .badge-orange{background:#fef3c7;color:#92400e}
+    .badge-red   {background:#fee2e2;color:#991b1b}
+    .action-btns{display:flex;gap:6px}
+
+    /* ── Galerie ── */
+    .upload-area{
+      border:2px dashed #cbd5e1;border-radius:8px;
+      padding:10px 18px;display:flex;align-items:center;
+      gap:10px;cursor:pointer;
+      transition:border-color 0.2s,background 0.2s;
+      color:#64748b;font-size:13px;margin-bottom:16px;
+      width:fit-content;
+    }
+    .upload-area:hover,.upload-area.drag-over{border-color:#1e3a8a;background:#f0f4ff;color:#1e3a8a}
+    .upload-area .upload-icon{font-size:20px;line-height:1}
+    #fileInput{display:none}
+    #adminGalleryControls{display:none}
+
+    .gallery-hint{font-size:12px;color:#94a3b8;margin-bottom:12px;font-style:italic}
+
+    .gallery-grid{
+      display:grid;
+      grid-template-columns:repeat(3,1fr);
+      gap:20px;margin-top:4px
+    }
+    @media(max-width:800px){.gallery-grid{grid-template-columns:repeat(2,1fr)}}
+    @media(max-width:500px){.gallery-grid{grid-template-columns:1fr}}
+
+    .gallery-item{
+      border-radius:12px;overflow:hidden;
+      box-shadow:0 4px 16px rgba(0,0,0,0.12);
+      background:#fff;display:flex;flex-direction:column;
+      transition:box-shadow 0.2s;
+    }
+    .gallery-item:hover{box-shadow:0 8px 28px rgba(0,0,0,0.18)}
+
+    .gallery-item .img-wrap{position:relative;aspect-ratio:4/3;overflow:hidden;cursor:pointer}
+    .gallery-item .img-wrap img{width:100%;height:100%;object-fit:cover;display:block;transition:transform 0.3s}
+    .gallery-item:hover .img-wrap img{transform:scale(1.05)}
+
+    .gallery-caption{
+      padding:10px 12px;background:white;
+      border-top:1px solid #f1f5f9;
+      display:flex;align-items:center;gap:6px;min-height:42px;
+    }
+    .caption-text{
+      flex:1;font-size:13px;font-weight:600;color:#1e293b;
+      white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    }
+    .caption-text.placeholder{color:#94a3b8;font-weight:400;font-style:italic}
+    input.caption-input{
+      flex:1;font-size:13px;border:1px solid #cbd5e1;
+      border-radius:5px;padding:4px 8px;margin:0;
+      color:#1e3a8a;font-weight:600;
+    }
+    .btn-caption-edit{background:none;border:none;cursor:pointer;font-size:15px;color:#94a3b8;padding:0;margin:0;line-height:1;flex-shrink:0}
+    .btn-caption-edit:hover{color:#1e3a8a}
+    .btn-caption-save{background:#1e3a8a;color:white;border:none;border-radius:5px;font-size:12px;padding:4px 10px;cursor:pointer;margin:0;flex-shrink:0}
+    .btn-del-photo{background:none;border:none;cursor:pointer;font-size:17px;color:#ef4444;padding:0;margin:0;line-height:1;flex-shrink:0}
+    .btn-del-photo:hover{color:#991b1b}
+
+    .gallery-empty{text-align:center;padding:40px;color:#94a3b8;font-size:15px;grid-column:1/-1}
+    .gallery-loading{text-align:center;padding:20px;color:#94a3b8;font-size:14px;grid-column:1/-1}
+
+    /* ── Lightbox ── */
+    #lightbox{
+      display:none;position:fixed;inset:0;z-index:9999;
+      background:rgba(0,0,0,0.9);
+      flex-direction:column;align-items:center;justify-content:center;
+    }
+    #lightbox.open{display:flex}
+    #lightbox img{max-width:90vw;max-height:78vh;border-radius:10px;box-shadow:0 8px 40px rgba(0,0,0,0.6)}
+    #lightbox .lb-close{
+      position:absolute;top:18px;right:24px;
+      color:white;font-size:36px;cursor:pointer;background:none;border:none;line-height:1
+    }
+    #lightbox .lb-label{color:white;margin-top:16px;font-size:15px;font-weight:600;opacity:0.9;text-align:center;max-width:80vw}
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>☢ Strahlung in Österreich ☢</h1>
+</header>
+
+<div class="container">
+
+  <!-- Login -->
+  <div class="card">
+    <h2>Admin Login</h2>
+    <input id="username" placeholder="Benutzername">
+    <input id="password" type="password" placeholder="Passwort">
+    <button onclick="login()">Login</button>
+    <p id="loginStatus"></p>
+  </div>
+
+  <!-- Admin Panel -->
+  <div class="card" id="adminPanel" style="display:none;">
+    <h2>Neue / Bearbeiten</h2>
+    <input id="location" placeholder="Ort">
+    <input id="date" type="date">
+    <input id="altitude" type="number" placeholder="Höhe (m)">
+    <input id="value" type="number" step="0.01" placeholder="µSv/h">
+    <input id="lat" type="number" placeholder="Breitengrad">
+    <input id="lon" type="number" placeholder="Längengrad">
+    <button onclick="saveMeasurement()">Speichern</button>
+    <button onclick="cancelEdit()" style="background:#6b7280">Abbrechen</button>
+  </div>
+
+  <!-- Messungen Tabelle -->
+  <div class="card">
+    <h2>Messungen</h2>
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th onclick="sortTable('location')" data-col="location">Ort <span class="sort-icon">⇅</span></th>
+            <th onclick="sortTable('date')"     data-col="date">Datum <span class="sort-icon">⇅</span></th>
+            <th onclick="sortTable('altitude')" data-col="altitude">Höhe (m) <span class="sort-icon">⇅</span></th>
+            <th onclick="sortTable('value')"    data-col="value">Strahlung (µSv/h) <span class="sort-icon">⇅</span></th>
+            <th>Status</th>
+            <th id="actionHeader" style="display:none">Aktionen</th>
+          </tr>
+        </thead>
+        <tbody id="measurementBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Statistik -->
+  <div class="card">
+    <h2>Statistik</h2>
+    <div style="display:flex;justify-content:space-around;text-align:center">
+      <div><div id="minValue" style="font-size:24px;font-weight:bold"></div><div>Minimum</div></div>
+      <div><div id="avgValue" style="font-size:24px;font-weight:bold"></div><div>Durchschnitt</div></div>
+      <div><div id="maxValue" style="font-size:24px;font-weight:bold"></div><div>Maximum</div></div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="card">
+    <h2>Balkendiagramm</h2>
+    <canvas id="barChart"></canvas>
+  </div>
+  <div class="card">
+    <h2>Höhe - Strahlung</h2>
+    <canvas id="scatterChart"></canvas>
+  </div>
+
+  <!-- Karte -->
+  <div class="card">
+    <h2>Karte</h2>
+    <div id="map"></div>
+  </div>
+
+  <!-- Fotogalerie -->
+  <div class="card">
+    <h2>📷 Fotogalerie — Meine Messungen</h2>
+
+    <!-- Upload: nur für Admin -->
+    <div id="adminGalleryControls">
+      <div class="upload-area" id="uploadArea" onclick="document.getElementById('fileInput').click()">
+        <span class="upload-icon">📁</span>
+        <span><strong>Fotos hochladen</strong> — klicken oder reinziehen</span>
+        <span style="opacity:0.6">(JPG, PNG, WEBP, max 20 MB)</span>
+      </div>
+      <input type="file" id="fileInput" multiple accept="image/*" onchange="handleFiles(this.files)">
+    </div>
+
+    <p id="galleryHint" class="gallery-hint">
+      🔒 Nur Administratoren können Fotos hochladen.
+    </p>
+
+    <div class="gallery-grid" id="galleryGrid">
+      <div class="gallery-loading" id="galleryLoading">⏳ Lade Fotos…</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- Lightbox -->
+<div id="lightbox">
+  <button class="lb-close" onclick="closeLightbox()">✕</button>
+  <img id="lbImg" src="" alt="">
+  <div id="lbLabel" class="lb-label"></div>
+</div>
+
+<footer style="background:linear-gradient(90deg,#1e3a8a,#0f172a);color:white;text-align:center;padding:25px;margin-top:40px;font-size:14px;">
+  <p><b>☢ Strahlung in Österreich</b></p>
+  <p>Projekt: Radioaktivität in Österreich</p>
+  <p>Daten basierend auf eigenen Messungen</p>
+  <p style="opacity:0.7">© 2026</p>
+</footer>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<script>
+  // ── State ──────────────────────────────────────────────────
+  let measurements = [];
+  let photos       = [];
+  let isAdmin      = false;
+  let editId       = null;
+  let barChart     = null;
+  let scatterChart = null;
+  let map          = null;
+  let sortCol      = null;
+  let sortDir      = 1;
+
+  const BASE_URL = window.location.origin;
+
+  // ── Farbe & Badge ──────────────────────────────────────────
+  function getColor(v){ return v < 0.15 ? "green" : v < 0.25 ? "orange" : "red"; }
+  function getBadge(v){
+    if(v < 0.15) return '<span class="badge badge-green">niedrig</span>';
+    if(v < 0.25) return '<span class="badge badge-orange">mittel</span>';
+    return '<span class="badge badge-red">hoch</span>';
+  }
+  function escHtml(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+
+  // ── Messungen laden ────────────────────────────────────────
+  async function loadMeasurements(){
+    try {
+      const res = await fetch(BASE_URL + "/measurements");
+      measurements = await res.json();
+      updateDashboard();
+    } catch(e){ console.error("Fehler:", e); }
+  }
+
+  function updateDashboard(){
+    updateStats(); renderTable(); createCharts(); initMap();
+  }
+
+  // ── Statistik ──────────────────────────────────────────────
+  function updateStats(){
+    if(!measurements.length) return;
+    const vals = measurements.map(m => m.value);
+    document.getElementById("minValue").innerText = Math.min(...vals).toFixed(3) + " µSv/h";
+    document.getElementById("maxValue").innerText = Math.max(...vals).toFixed(3) + " µSv/h";
+    document.getElementById("avgValue").innerText = (vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(3) + " µSv/h";
+  }
+
+  // ── Tabelle ────────────────────────────────────────────────
+  function renderTable(){
+    const tbody = document.getElementById("measurementBody");
+    tbody.innerHTML = "";
+    document.getElementById("actionHeader").style.display = isAdmin ? "" : "none";
+    let sorted = [...measurements];
+    if(sortCol){
+      sorted.sort((a,b)=>{
+        let av=a[sortCol], bv=b[sortCol];
+        if(typeof av==="string"){av=av.toLowerCase();bv=bv.toLowerCase();}
+        return av<bv?-sortDir:av>bv?sortDir:0;
+      });
+    }
+    sorted.forEach(m => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><b>${m.location}</b></td>
+        <td>${m.date}</td>
+        <td>${m.altitude} m</td>
+        <td style="color:${getColor(m.value)};font-weight:bold">${typeof m.value==="number"?m.value.toFixed(3):m.value}</td>
+        <td>${getBadge(m.value)}</td>
+      `;
+      if(isAdmin){
+        const td = document.createElement("td");
+        td.className="action-btns";
+        const eb=document.createElement("button"); eb.className="edit-btn"; eb.innerText="Bearbeiten"; eb.onclick=()=>startEdit(m);
+        const db=document.createElement("button"); db.className="delete-btn"; db.innerText="Löschen"; db.onclick=()=>deleteMeasurement(m.id);
+        td.appendChild(eb); td.appendChild(db); tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    });
+  }
+
+  function sortTable(col){
+    sortDir = sortCol===col ? sortDir*-1 : 1;
+    sortCol = col;
+    document.querySelectorAll("thead th[data-col]").forEach(th=>{
+      const icon=th.querySelector(".sort-icon");
+      if(th.dataset.col===col){th.classList.add("active");icon.textContent=sortDir===1?"↑":"↓";}
+      else{th.classList.remove("active");icon.textContent="⇅";}
+    });
+    renderTable();
+  }
+
+  // ── Charts ─────────────────────────────────────────────────
+  function createCharts(){
+    if(!measurements.length) return;
+    if(barChart) barChart.destroy();
+    barChart=new Chart(document.getElementById("barChart"),{
+      type:"bar",
+      data:{labels:measurements.map(m=>m.location),datasets:[{label:"Strahlung µSv/h",data:measurements.map(m=>m.value),backgroundColor:measurements.map(m=>getColor(m.value))}]},
+      options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}
+    });
+    if(scatterChart) scatterChart.destroy();
+    const pts=measurements.map(m=>({x:m.value,y:m.altitude}));
+    let n=pts.length,sx=0,sy=0,sxy=0,sx2=0;
+    pts.forEach(p=>{sx+=p.x;sy+=p.y;sxy+=p.x*p.y;sx2+=p.x*p.x;});
+    const sl=(n*sxy-sx*sy)/(n*sx2-sx*sx),ic=(sy-sl*sx)/n;
+    const mnx=Math.min(...pts.map(p=>p.x)),mxx=Math.max(...pts.map(p=>p.x));
+    scatterChart=new Chart(document.getElementById("scatterChart"),{
+      type:"scatter",
+      data:{datasets:[
+        {label:"Messpunkte",data:pts,backgroundColor:"blue"},
+        {label:"Regression",data:[{x:mnx,y:sl*mnx+ic},{x:mxx,y:sl*mxx+ic}],type:"line",borderColor:"black",fill:false,tension:0}
+      ]},
+      options:{scales:{x:{type:"linear",title:{display:true,text:"Strahlung (µSv/h)"}},y:{title:{display:true,text:"Höhe (m)"}}}}
+    });
+  }
+
+  // ── Karte ──────────────────────────────────────────────────
+  function initMap(){
+    if(map){map.remove();map=null;}
+    map=L.map("map",{center:[47.6,14.5],zoom:7});
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
+    measurements.forEach(m=>{
+      const lat=Number(m.lat),lon=Number(m.lon);
+      if(isNaN(lat)||isNaN(lon)) return;
+      L.circleMarker([lat,lon],{radius:10,fillColor:getColor(m.value),color:"#000",weight:1,fillOpacity:0.85})
+        .addTo(map).bindPopup(`<b>${m.location}</b><br>Datum: ${m.date}<br>Höhe: ${m.altitude} m<br>Strahlung: ${m.value} µSv/h`);
+    });
+    setTimeout(()=>map.invalidateSize(),200);
+  }
+
+  // ── Login ──────────────────────────────────────────────────
+  async function login(){
+    const username=document.getElementById("username").value;
+    const password=document.getElementById("password").value;
+    try {
+      const res=await fetch(BASE_URL+"/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username,password})});
+      const result=await res.json();
+      if(result.success){
+        isAdmin=true;
+        document.getElementById("adminPanel").style.display="block";
+        document.getElementById("loginStatus").innerText="Admin eingeloggt";
+        document.getElementById("adminGalleryControls").style.display="block";
+        document.getElementById("galleryHint").style.display="none";
+        updateDashboard();
+        renderGallery();
+      } else {
+        document.getElementById("loginStatus").innerText="Login fehlgeschlagen";
+      }
+    } catch(e){ document.getElementById("loginStatus").innerText="Server nicht erreichbar"; }
+  }
+
+  // ── Messungen CRUD ─────────────────────────────────────────
+  function startEdit(m){
+    editId=m.id;
+    document.getElementById("location").value=m.location;
+    document.getElementById("date").value=m.date;
+    document.getElementById("altitude").value=m.altitude;
+    document.getElementById("value").value=m.value;
+    document.getElementById("lat").value=m.lat;
+    document.getElementById("lon").value=m.lon;
+    document.getElementById("adminPanel").scrollIntoView({behavior:"smooth"});
+  }
+  function cancelEdit(){
+    editId=null;
+    ["location","date","altitude","value","lat","lon"].forEach(id=>document.getElementById(id).value="");
+  }
+  async function saveMeasurement(){
+    const data={location:document.getElementById("location").value,date:document.getElementById("date").value,altitude:Number(document.getElementById("altitude").value),value:Number(document.getElementById("value").value),lat:Number(document.getElementById("lat").value),lon:Number(document.getElementById("lon").value)};
+    try {
+      if(editId){
+        await fetch(BASE_URL+"/measurements/"+editId,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+        editId=null;
+      } else {
+        await fetch(BASE_URL+"/measurements",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+      }
+      cancelEdit(); loadMeasurements();
+    } catch(e){ alert("Fehler: "+e.message); }
+  }
+  async function deleteMeasurement(id){
+    if(!confirm("Wirklich löschen?")) return;
+    try { await fetch(BASE_URL+"/measurements/"+id,{method:"DELETE"}); loadMeasurements(); }
+    catch(e){ alert("Fehler: "+e.message); }
+  }
+
+  // ══════════════════════════════════════════════════════════
+  //  GALERIE — Server-basiert
+  // ══════════════════════════════════════════════════════════
+
+  // Alle Fotos vom Server laden
+  async function loadPhotos(){
+    try {
+      const res = await fetch(BASE_URL + "/photos");
+      photos = await res.json();
+    } catch(e){
+      photos = [];
+      console.error("Fotos konnten nicht geladen werden:", e);
+    }
+  }
+
+  // Galerie rendern
+  async function renderGallery(){
+    const grid = document.getElementById("galleryGrid");
+    grid.innerHTML = '<div class="gallery-loading">⏳ Lade Fotos…</div>';
+    await loadPhotos();
+    grid.innerHTML = "";
+
+    if(!photos.length){
+      grid.innerHTML = '<div class="gallery-empty">📷 Noch keine Fotos vorhanden.</div>';
+      return;
+    }
+
+    photos.forEach((photo, idx) => {
+      const item = document.createElement("div");
+      item.className = "gallery-item";
+
+      // Bild
+      const imgWrap = document.createElement("div");
+      imgWrap.className = "img-wrap";
+      const img = document.createElement("img");
+      img.src = photo.url;
+      img.alt = photo.caption || photo.filename;
+      img.onclick = () => openLightbox(idx);
+      imgWrap.appendChild(img);
+
+      // Beschriftungszeile
+      const capDiv = document.createElement("div");
+      capDiv.className = "gallery-caption";
+      capDiv.id = "cap-" + photo.id;
+      renderCaptionView(capDiv, photo, idx);
+
+      item.appendChild(imgWrap);
+      item.appendChild(capDiv);
+      grid.appendChild(item);
+    });
+  }
+
+  function renderCaptionView(capDiv, photo, idx){
+    const label = photo.caption
+      ? `<span class="caption-text">${escHtml(photo.caption)}</span>`
+      : `<span class="caption-text placeholder">Keine Beschriftung</span>`;
+
+    const adminBtns = isAdmin ? `
+      <button class="btn-caption-edit" title="Beschriften" onclick="startCaptionEdit('${photo.id}',${idx})">✏️</button>
+      <button class="btn-del-photo"    title="Foto löschen" onclick="deletePhoto(event,'${photo.id}')">🗑</button>
+    ` : "";
+
+    capDiv.innerHTML = label + adminBtns;
+  }
+
+  function startCaptionEdit(photoId, idx){
+    const capDiv = document.getElementById("cap-" + photoId);
+    const current = photos[idx].caption || "";
+    capDiv.innerHTML = `
+      <input class="caption-input" id="capInput-${photoId}"
+             value="${escHtml(current)}" placeholder="Beschriftung eingeben…">
+      <button class="btn-caption-save" onclick="saveCaption('${photoId}',${idx})">OK</button>
+      <button class="btn-caption-edit" onclick="renderGallery()" title="Abbrechen">✕</button>
+    `;
+    document.getElementById("capInput-" + photoId).focus();
+  }
+
+  async function saveCaption(photoId, idx){
+    const input = document.getElementById("capInput-" + photoId);
+    const caption = input.value.trim();
+    try {
+      await fetch(BASE_URL + "/photos/" + photoId, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ caption })
+      });
+      photos[idx].caption = caption;
+      const capDiv = document.getElementById("cap-" + photoId);
+      renderCaptionView(capDiv, photos[idx], idx);
+    } catch(e){ alert("Fehler beim Speichern: " + e.message); }
+  }
+
+  // Fotos hochladen
+  async function handleFiles(files){
+    if(!isAdmin){ alert("Nur Administratoren können Fotos hochladen."); return; }
+    const formData = new FormData();
+    Array.from(files).forEach(file => {
+      if(file.type.startsWith("image/")) formData.append("photos", file);
+    });
+    try {
+      const res = await fetch(BASE_URL + "/photos", { method: "POST", body: formData });
+      if(!res.ok) throw new Error("Upload fehlgeschlagen");
+      await renderGallery();
+    } catch(e){ alert("Fehler beim Hochladen: " + e.message); }
+    // Input zurücksetzen damit man dieselbe Datei nochmal hochladen kann
+    document.getElementById("fileInput").value = "";
+  }
+
+  // Foto löschen
+  async function deletePhoto(event, photoId){
+    event.stopPropagation();
+    if(!confirm("Foto wirklich löschen? Die Datei wird vom Server entfernt.")) return;
+    try {
+      await fetch(BASE_URL + "/photos/" + photoId, { method: "DELETE" });
+      await renderGallery();
+    } catch(e){ alert("Fehler beim Löschen: " + e.message); }
+  }
+
+  // Lightbox
+  function openLightbox(idx){
+    document.getElementById("lbImg").src = photos[idx].url;
+    document.getElementById("lbLabel").textContent = photos[idx].caption || photos[idx].filename;
+    document.getElementById("lightbox").classList.add("open");
+  }
+  function closeLightbox(){
+    document.getElementById("lightbox").classList.remove("open");
+    document.getElementById("lbImg").src = "";
+  }
+
+  // Drag & Drop
+  const uploadArea = document.getElementById("uploadArea");
+  uploadArea.addEventListener("dragover",  e=>{e.preventDefault();uploadArea.classList.add("drag-over");});
+  uploadArea.addEventListener("dragleave", ()=>uploadArea.classList.remove("drag-over"));
+  uploadArea.addEventListener("drop", e=>{
+    e.preventDefault(); uploadArea.classList.remove("drag-over");
+    handleFiles(e.dataTransfer.files);
+  });
+
+  // Lightbox schließen
+  document.getElementById("lightbox").addEventListener("click", function(e){ if(e.target===this) closeLightbox(); });
+  document.addEventListener("keydown", e=>{ if(e.key==="Escape") closeLightbox(); });
+
+  // ── Start ──────────────────────────────────────────────────
+  loadMeasurements();
+  renderGallery();
+</script>
+</body>
+</html>
